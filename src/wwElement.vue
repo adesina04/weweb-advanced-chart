@@ -191,23 +191,31 @@ export default {
 
     // Chart configuration builder
     const buildChartOption = () => {
-      const chartType = props.content?.chartType || 'line';
-      const data = processedChartData.value;
-      const theme = themeConfig.value;
+      try {
+        const chartType = props.content?.chartType || 'line';
+        const data = processedChartData.value;
+        const theme = themeConfig.value;
 
-      // Guard: Don't build chart if no data
-      if (!data || data.length === 0) {
-        return null;
-      }
+        // Guard: Don't build chart if no data
+        if (!data || !Array.isArray(data) || data.length === 0) {
+          console.warn('Advanced Chart: No data available for chart');
+          return null;
+        }
 
-      // Base configuration
-      const option = {
-        backgroundColor: theme.backgroundColor,
-        textStyle: theme.textStyle,
-        animation: props.content?.animationEnabled !== false,
-        animationDuration: props.content?.animationDuration || 750,
-        animationEasing: 'cubicOut',
-      };
+        // Guard: Validate theme config exists
+        if (!theme || !theme.textStyle) {
+          console.warn('Advanced Chart: Invalid theme config');
+          return null;
+        }
+
+        // Base configuration
+        const option = {
+          backgroundColor: theme.backgroundColor || '#FFFFFF',
+          textStyle: theme.textStyle,
+          animation: props.content?.animationEnabled !== false,
+          animationDuration: props.content?.animationDuration || 750,
+          animationEasing: 'cubicOut',
+        };
 
       // Title configuration
       if (props.content?.title) {
@@ -270,8 +278,8 @@ export default {
           itemGap: 15,
           itemWidth: 14,
           itemHeight: 14,
-          // CRITICAL: Disable clicking for most chart types to prevent errors
-          selectedMode: legendClickable ? 'single' : false,
+          // CRITICAL: For pie/donut use 'multiple' to toggle slices, for others disable completely
+          selectedMode: legendClickable ? 'multiple' : false,
         };
       }
 
@@ -707,7 +715,24 @@ export default {
           }];
       }
 
+      // CRITICAL: Final validation before returning
+      if (!option.series || !Array.isArray(option.series) || option.series.length === 0) {
+        console.error('Advanced Chart: No series generated', { chartType, dataLength: data.length });
+        return null;
+      }
+
+      // Validate all series have type
+      const invalidSeries = option.series.filter(s => !s || !s.type);
+      if (invalidSeries.length > 0) {
+        console.error('Advanced Chart: Series missing type property', invalidSeries);
+        return null;
+      }
+
       return option;
+    } catch (error) {
+      console.error('Advanced Chart: Error building chart option', error);
+      return null;
+    }
     };
 
     // Initialize chart
@@ -749,25 +774,17 @@ export default {
         // Build chart option
         const option = buildChartOption();
 
-        // Guard: Don't initialize if no valid option
+        // Guard: Don't initialize if no valid option (already validated in buildChartOption)
         if (!option) {
-          console.warn('Advanced Chart: No valid chart option generated. Check your data configuration.');
+          console.warn('Advanced Chart: No valid chart option generated. Waiting for valid data...');
           setChartReady(false);
-          return;
-        }
-
-        // Guard: Ensure series exists and has type
-        if (!option.series || !Array.isArray(option.series) || option.series.length === 0) {
-          console.warn('Advanced Chart: No series data to render');
-          setChartReady(false);
-          return;
-        }
-
-        // Validate all series have type property
-        const hasInvalidSeries = option.series.some(s => !s || !s.type);
-        if (hasInvalidSeries) {
-          console.error('Advanced Chart: Series missing type property', option.series);
-          setChartReady(false);
+          // Retry after a delay in case data is still loading
+          setTimeout(() => {
+            if (chartContainer.value && !chartInstance.value) {
+              console.log('Advanced Chart: Retrying initialization...');
+              initChart();
+            }
+          }, 500);
           return;
         }
 
