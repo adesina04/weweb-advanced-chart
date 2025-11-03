@@ -1,0 +1,14 @@
+{
+  "name": "weweb_charts",
+  "version": "0.0.1",
+  "scripts": {
+    "build": "weweb build",
+    "serve": "weweb serve"
+  },
+  "dependencies": {
+    "echarts": "5.5.0"
+  },
+  "devDependencies": {
+    "@weweb/cli": "latest"
+  }
+}
